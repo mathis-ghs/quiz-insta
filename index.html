@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Une question avant Insta</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#0B0C13;color:#F3F3F7;font:17px/1.45 -apple-system,system-ui,sans-serif;
+display:flex;flex-direction:column;max-width:560px;margin:auto;padding:max(20px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
+#top{display:flex;justify-content:space-between;gap:12px;color:#A5A7B8;font-size:15px}
+#rev{color:#FF9DC0}
+h1{font-size:26px;line-height:1.25;margin:32px 0 24px;text-wrap:balance}
+#c{display:grid;gap:12px}
+button{font:inherit;color:inherit;width:100%;min-height:56px;padding:14px 18px;border-radius:18px;border:1px solid #333648;background:#181A26;text-align:left;touch-action:manipulation}
+button:focus-visible{outline:3px solid #8F6CF0;outline-offset:2px}
+.ok{border-color:#7FE0B8;background:#15382E}.ko{border-color:#FF7A8A;background:#3E1A23}
+#f{margin-top:22px}#f p{margin:0 0 16px}
+#go{background:#E8558F;border:0;color:#16060D;font-weight:650;text-align:center}
+#go:disabled{background:#2A2C3A;color:#A5A7B8}
+#s{margin-top:auto;padding-top:28px;color:#A5A7B8;font-size:14px}
+</style></head><body>
+<div id="top"><span id="th"></span><span id="rev"></span></div>
+<h1 id="q"></h1><div id="c"></div>
+<div id="f" aria-live="polite" hidden><p id="m"></p><button id="go"></button></div>
+<div id="s"></div>
+<script>
+// ===== RÉGLAGES =====
+const RACCOURCI = "DebloqueInsta"; // nom exact du raccourci à lancer après une bonne réponse
+const ATTENTE = 5;                 // secondes d'attente après une erreur
+const REUSSITES = 3;               // bonnes réponses nécessaires pour oublier une erreur
+const PART_REVISION = 0.5;         // chance de retomber sur une erreur passée
+const ECART = 2;                   // autres questions à voir avant qu'une erreur revienne
+
+// Une ligne par question : [thème, question, BONNE réponse, fausse, fausse, fausse, explication]
+const QUESTIONS = [
+["Histoire", "En quelle année Constantinople est-elle prise par les Ottomans ?", "1453", "1492", "1204", "1571", "Mehmed II prend la ville le 29 mai 1453, ce qui met fin à l'Empire byzantin."],
+["Histoire", "Quel traité met fin à la guerre de Trente Ans en 1648 ?", "Les traités de Westphalie", "Le traité d'Utrecht", "Le traité de Verdun", "Le traité de Tordesillas", "Ils posent les bases de l'ordre européen fondé sur la souveraineté des États."],
+["Histoire", "Qui est sacré empereur à Rome en l'an 800 ?", "Charlemagne", "Clovis", "Hugues Capet", "Otton Ier", "Le pape Léon III le couronne le 25 décembre 800."],
+["Histoire", "Quel roi promulgue l'édit de Nantes en 1598 ?", "Henri IV", "Louis XIV", "François Ier", "Henri III", "L'édit accorde des droits aux protestants. Louis XIV le révoque en 1685."],
+["Histoire", "En quelle année tombe le mur de Berlin ?", "1989", "1991", "1987", "1985", "Il s'ouvre le 9 novembre 1989. La réunification allemande suit en octobre 1990."],
+["Histoire", "Quelle bataille de 1815 met fin au règne de Napoléon Ier ?", "Waterloo", "Austerlitz", "Leipzig", "Iéna", "Le 18 juin 1815, Wellington et Blücher battent Napoléon dans l'actuelle Belgique."],
+["Histoire", "Quel pharaon a été enterré dans la tombe découverte par Howard Carter en 1922 ?", "Toutânkhamon", "Ramsès II", "Khéops", "Akhenaton", "La tombe, dans la Vallée des Rois, était presque intacte."],
+["Histoire", "Qui abolit définitivement l'esclavage dans les colonies françaises en 1848 ?", "Victor Schœlcher", "Jules Ferry", "L'abbé Grégoire", "Léon Gambetta", "Schœlcher porte le décret du 27 avril 1848, au début de la IIe République."],
+["Histoire", "Dans quelle ville l'archiduc François-Ferdinand est-il assassiné en 1914 ?", "Sarajevo", "Vienne", "Belgrade", "Budapest", "L'attentat du 28 juin 1914 déclenche l'enchaînement menant à la Première Guerre mondiale."],
+["Histoire", "Quel empire avait Cuzco pour capitale ?", "L'Empire inca", "L'Empire aztèque", "L'Empire maya", "L'Empire olmèque", "La capitale aztèque était Tenochtitlan, l'actuelle Mexico."],
+["Histoire", "Qui dirige la première expédition à atteindre le pôle Sud en 1911 ?", "Roald Amundsen", "Robert Falcon Scott", "Ernest Shackleton", "Fridtjof Nansen", "Le Norvégien arrive le 14 décembre 1911, environ un mois avant Scott."],
+["Histoire", "En quelle année les femmes obtiennent-elles le droit de vote en France ?", "1944", "1918", "1936", "1958", "L'ordonnance date du 21 avril 1944. Le premier vote a lieu en 1945."],
+["Histoire", "Quelle dynastie règne en France juste avant les Capétiens ?", "Les Carolingiens", "Les Mérovingiens", "Les Valois", "Les Bourbons", "Hugues Capet devient roi en 987 et succède aux Carolingiens."],
+["Histoire", "Quelle route commerciale reliait la Chine à la Méditerranée ?", "La route de la soie", "La route de l'ambre", "La route de l'encens", "La route de l'étain", "La route de l'ambre reliait la Baltique à la Méditerranée."],
+["Histoire", "Quel général carthaginois traverse les Alpes avec des éléphants ?", "Hannibal", "Hasdrubal", "Scipion", "Pyrrhus", "C'était en 218 av. J.-C., pendant la deuxième guerre punique."],
+["Histoire", "Quel événement a lieu le 14 juillet 1790 ?", "La Fête de la Fédération", "La prise de la Bastille", "La mort de Louis XVI", "La fuite à Varennes", "La fête nationale française renvoie à 1789 et à 1790."],
+["Géographie", "Quelle est la capitale de l'Australie ?", "Canberra", "Sydney", "Melbourne", "Perth", "Canberra a été créée comme compromis entre Sydney et Melbourne."],
+["Géographie", "Quelle est la capitale du Canada ?", "Ottawa", "Toronto", "Montréal", "Vancouver", "Ottawa se trouve en Ontario, à la frontière du Québec."],
+["Géographie", "Quelle est la capitale de la Turquie ?", "Ankara", "Istanbul", "Izmir", "Antalya", "Ankara est la capitale depuis 1923."],
+["Géographie", "Quelle est la capitale du Brésil ?", "Brasilia", "Rio de Janeiro", "São Paulo", "Salvador", "Brasilia remplace Rio en 1960. Oscar Niemeyer en a dessiné les grands bâtiments."],
+["Géographie", "Quelle est la capitale de la Nouvelle-Zélande ?", "Wellington", "Auckland", "Christchurch", "Hamilton", "Auckland est la ville la plus peuplée, mais pas la capitale."],
+["Géographie", "Quelle est la capitale du Maroc ?", "Rabat", "Casablanca", "Marrakech", "Fès", "Casablanca est la plus grande ville du pays."],
+["Géographie", "Quel est le plus grand désert chaud du monde ?", "Le Sahara", "Le désert de Gobi", "Le Kalahari", "Le désert d'Arabie", "L'Antarctique est un désert encore plus vaste, mais froid."],
+["Géographie", "Quel est le point culminant de l'Afrique ?", "Le Kilimandjaro", "Le mont Kenya", "Le Toubkal", "Le Ras Dashen", "Il culmine à 5 895 m, en Tanzanie."],
+["Géographie", "Quel détroit sépare l'Espagne du Maroc ?", "Gibraltar", "Le Bosphore", "Ormuz", "Messine", "Il mesure environ 14 km au plus étroit."],
+["Géographie", "Quel est le plus long fleuve de France ?", "La Loire", "Le Rhône", "La Seine", "La Garonne", "Elle parcourt environ 1 000 km depuis le mont Gerbier-de-Jonc."],
+["Géographie", "Quel est le lac le plus profond du monde ?", "Le lac Baïkal", "Le lac Tanganyika", "Le lac Supérieur", "Le lac Victoria", "Le Baïkal, en Sibérie, dépasse 1 600 m de profondeur."],
+["Géographie", "Quel pays compte le plus de fuseaux horaires, outre-mer compris ?", "La France", "La Russie", "Les États-Unis", "La Chine", "La France en compte 12 grâce à l'outre-mer, contre 11 pour la Russie."],
+["Géographie", "Quelle mer borde la Roumanie ?", "La mer Noire", "La mer Adriatique", "La mer Égée", "La mer Caspienne", "Le Danube s'y jette par un vaste delta."],
+["Géographie", "Dans quel pays se trouve le site de Petra ?", "La Jordanie", "L'Égypte", "La Syrie", "Le Liban", "Petra était la capitale des Nabatéens."],
+["Géographie", "Quel pays est entièrement enclavé dans l'Afrique du Sud ?", "Le Lesotho", "Le Botswana", "La Namibie", "Le Zimbabwe", "Avec Saint-Marin et le Vatican, c'est l'un des trois pays enclavés dans un seul État."],
+["Géographie", "Quel est le plus petit État du monde ?", "Le Vatican", "Monaco", "Saint-Marin", "Nauru", "Le Vatican s'étend sur 0,44 km²."],
+["Géographie", "Quel est le point culminant des Pyrénées ?", "L'Aneto", "Le Vignemale", "Le pic du Midi de Bigorre", "Le mont Perdu", "L'Aneto (3 404 m) est en Espagne. Le Vignemale est le plus haut sommet des Pyrénées françaises."],
+["Sciences", "Quel est le symbole chimique du sodium ?", "Na", "So", "S", "Sn", "Na vient du latin natrium. Sn est l'étain."],
+["Sciences", "Quel gaz est le plus abondant dans l'atmosphère terrestre ?", "Le diazote", "Le dioxygène", "L'argon", "Le dioxyde de carbone", "L'air sec contient environ 78 % de diazote et 21 % de dioxygène."],
+["Sciences", "Qui a formulé la théorie de la relativité générale ?", "Albert Einstein", "Isaac Newton", "Niels Bohr", "Max Planck", "Einstein la présente en 1915."],
+["Sciences", "Quelle planète est la plus chaude du Système solaire ?", "Vénus", "Mercure", "Mars", "Jupiter", "Son effet de serre porte la surface à environ 460 °C."],
+["Sciences", "Quelle particule porte une charge électrique négative ?", "L'électron", "Le proton", "Le neutron", "Le photon", "Le proton est positif. Le neutron et le photon sont neutres."],
+["Sciences", "Combien d'os compte environ le squelette d'un adulte ?", "206", "106", "306", "406", "Un nouveau-né en a davantage, car certains fusionnent pendant la croissance."],
+["Sciences", "Quel organe produit l'insuline ?", "Le pancréas", "Le foie", "La rate", "Le rein", "Les cellules bêta des îlots de Langerhans la sécrètent."],
+["Sciences", "Quelle est l'unité SI de la pression ?", "Le pascal", "Le newton", "Le joule", "Le watt", "1 Pa = 1 N/m²."],
+["Sciences", "Qui a découvert la pénicilline en 1928 ?", "Alexander Fleming", "Louis Pasteur", "Robert Koch", "Edward Jenner", "Une moisissure avait contaminé l'une de ses cultures de bactéries."],
+["Sciences", "Dans quel organite cellulaire se produit l'essentiel de l'ATP ?", "La mitochondrie", "Le noyau", "Le ribosome", "L'appareil de Golgi", "La respiration cellulaire s'y achève."],
+["Sciences", "Combien de temps met environ la lumière du Soleil pour atteindre la Terre ?", "8 minutes", "8 secondes", "1 heure", "1 jour", "Elle parcourt environ 150 millions de km à 300 000 km/s."],
+["Sciences", "Quelle scientifique a reçu deux prix Nobel dans deux sciences différentes ?", "Marie Curie", "Irène Joliot-Curie", "Rosalind Franklin", "Lise Meitner", "Physique en 1903, puis chimie en 1911."],
+["Sciences", "Quel élément a pour numéro atomique 1 ?", "L'hydrogène", "L'hélium", "Le lithium", "Le carbone", "Le numéro atomique est le nombre de protons du noyau."],
+["Sciences", "Quel métal est liquide à température ambiante ?", "Le mercure", "Le plomb", "Le zinc", "L'étain", "Le mercure fond à environ −39 °C."],
+["Sciences", "Quel savant a proposé la classification périodique en 1869 ?", "Dmitri Mendeleïev", "Antoine Lavoisier", "John Dalton", "Marie Curie", "Il avait laissé des cases vides pour des éléments encore inconnus."],
+["Sciences", "Quelle est la plus grande planète du Système solaire ?", "Jupiter", "Saturne", "Neptune", "Uranus", "Sa masse dépasse celle de toutes les autres planètes réunies."],
+["Sciences", "Quel animal est un mammifère ?", "La baleine", "Le requin", "Le thon", "Le manchot", "Elle respire avec des poumons et allaite ses petits."],
+["Sciences", "Que mesure l'échelle de Mohs ?", "La dureté des minéraux", "La force du vent", "L'intensité des séismes", "L'acidité", "Elle va du talc (1) au diamant (10)."],
+["Sciences", "Quel groupe sanguin est donneur universel de globules rouges ?", "O négatif", "AB positif", "A positif", "B négatif", "AB positif est, lui, receveur universel."],
+["Arts", "Qui a peint « La Jeune Fille à la perle » ?", "Johannes Vermeer", "Rembrandt", "Frans Hals", "Jan van Eyck", "Le tableau est conservé au Mauritshuis de La Haye."],
+["Arts", "Qui a peint « Guernica » ?", "Pablo Picasso", "Salvador Dalí", "Joan Miró", "Francisco de Goya", "L'œuvre dénonce le bombardement de la ville basque en 1937."],
+["Arts", "Qui a peint le plafond de la chapelle Sixtine ?", "Michel-Ange", "Raphaël", "Léonard de Vinci", "Botticelli", "Il y travaille de 1508 à 1512."],
+["Arts", "Qui a peint « La Nuit étoilée » de 1889 ?", "Vincent van Gogh", "Claude Monet", "Paul Cézanne", "Paul Gauguin", "Il la peint à Saint-Rémy-de-Provence."],
+["Arts", "À quel mouvement appartient Claude Monet ?", "L'impressionnisme", "Le cubisme", "Le surréalisme", "Le romantisme", "Le nom vient de son tableau « Impression, soleil levant »."],
+["Arts", "Qui a sculpté « Le Penseur » ?", "Auguste Rodin", "Camille Claudel", "Antoine Bourdelle", "Aristide Maillol", "La figure était d'abord destinée à « La Porte de l'Enfer »."],
+["Arts", "Quel architecte a conçu la Sagrada Família ?", "Antoni Gaudí", "Le Corbusier", "Oscar Niemeyer", "Santiago Calatrava", "Le chantier a commencé à Barcelone en 1882."],
+["Arts", "Qui a peint « La Liberté guidant le peuple » ?", "Eugène Delacroix", "Théodore Géricault", "Jacques-Louis David", "Gustave Courbet", "Le tableau évoque les Trois Glorieuses de juillet 1830."],
+["Arts", "Qui a peint « Le Radeau de la Méduse » ?", "Théodore Géricault", "Eugène Delacroix", "Jean-Auguste-Dominique Ingres", "Gustave Courbet", "Il s'inspire d'un naufrage survenu en 1816."],
+["Arts", "Quel artiste belge a peint une pipe avec la phrase « Ceci n'est pas une pipe » ?", "René Magritte", "Paul Delvaux", "James Ensor", "Pierre Bruegel", "Le tableau s'intitule « La Trahison des images »."],
+["Arts", "Quel architecte a conçu la pyramide du Louvre ?", "Ieoh Ming Pei", "Jean Nouvel", "Renzo Piano", "Frank Gehry", "Elle a été inaugurée en 1989."],
+["Arts", "Dans quel musée se trouve « La Naissance de Vénus » de Botticelli ?", "La galerie des Offices", "Le Louvre", "Le Prado", "La National Gallery", "Les Offices sont à Florence."],
+["Littérature", "Qui a écrit « Les Fleurs du mal » ?", "Charles Baudelaire", "Paul Verlaine", "Arthur Rimbaud", "Stéphane Mallarmé", "Publié en 1857, le recueil est aussitôt condamné en justice."],
+["Littérature", "Qui a écrit « L'Étranger » ?", "Albert Camus", "Jean-Paul Sartre", "André Malraux", "Boris Vian", "Paru en 1942, le roman a pour narrateur Meursault."],
+["Littérature", "Qui a écrit « Germinal » ?", "Émile Zola", "Gustave Flaubert", "Honoré de Balzac", "Guy de Maupassant", "Le roman, sur les mineurs du Nord, fait partie des Rougon-Macquart."],
+["Littérature", "Qui a écrit « Don Quichotte » ?", "Miguel de Cervantes", "Lope de Vega", "Federico García Lorca", "Calderón de la Barca", "La première partie paraît en 1605."],
+["Littérature", "Qui a écrit « Crime et Châtiment » ?", "Fiodor Dostoïevski", "Léon Tolstoï", "Anton Tchekhov", "Nicolas Gogol", "Son héros, Raskolnikov, assassine une vieille usurière."],
+["Littérature", "Qui a écrit « 1984 » ?", "George Orwell", "Aldous Huxley", "Ray Bradbury", "H. G. Wells", "Huxley a écrit « Le Meilleur des mondes », Bradbury « Fahrenheit 451 »."],
+["Littérature", "Qui a écrit « La Divine Comédie » ?", "Dante Alighieri", "Pétrarque", "Boccace", "Machiavel", "Le poème traverse l'Enfer, le Purgatoire et le Paradis."],
+["Littérature", "Qui a écrit « Le Rouge et le Noir » ?", "Stendhal", "Victor Hugo", "Alexandre Dumas", "Honoré de Balzac", "Le roman suit l'ascension de Julien Sorel."],
+["Littérature", "Qui a écrit « Candide » ?", "Voltaire", "Rousseau", "Diderot", "Montesquieu", "Le conte de 1759 se moque de l'optimisme de Leibniz."],
+["Littérature", "Quelle autrice a écrit « Le Deuxième Sexe » ?", "Simone de Beauvoir", "Marguerite Duras", "Colette", "Simone Weil", "L'essai de 1949 est un texte majeur du féminisme."],
+["Littérature", "Qui a écrit « Cent ans de solitude » ?", "Gabriel García Márquez", "Mario Vargas Llosa", "Pablo Neruda", "Jorge Luis Borges", "Le roman du Colombien se déroule à Macondo."],
+["Littérature", "Qui a écrit « Frankenstein » ?", "Mary Shelley", "Bram Stoker", "Edgar Allan Poe", "Emily Brontë", "Elle commence le roman à 18 ans, au bord du lac Léman."],
+["Littérature", "Dans quelle pièce trouve-t-on le personnage d'Harpagon ?", "L'Avare", "Tartuffe", "Le Malade imaginaire", "Le Bourgeois gentilhomme", "Molière crée la pièce en 1668."],
+["Mythologie", "Quel héros grec tue le Minotaure ?", "Thésée", "Persée", "Héraclès", "Achille", "Le fil d'Ariane l'aide à sortir du labyrinthe."],
+["Mythologie", "Qui est le dieu grec de la mer ?", "Poséidon", "Hadès", "Arès", "Hermès", "Son équivalent romain est Neptune."],
+["Mythologie", "Quel est l'équivalent romain d'Aphrodite ?", "Vénus", "Junon", "Minerve", "Diane", "Junon correspond à Héra, Minerve à Athéna, Diane à Artémis."],
+["Mythologie", "Qui vole le feu aux dieux pour le donner aux hommes ?", "Prométhée", "Sisyphe", "Icare", "Atlas", "Zeus l'enchaîne, et un aigle lui dévore le foie chaque jour."],
+["Mythologie", "Quel dieu égyptien a une tête de chacal ?", "Anubis", "Horus", "Thot", "Sobek", "Horus a une tête de faucon, Thot d'ibis, Sobek de crocodile."],
+["Mythologie", "Quel dieu nordique porte le marteau Mjöllnir ?", "Thor", "Odin", "Loki", "Baldr", "Thor est le dieu du tonnerre et le fils d'Odin."],
+["Mythologie", "Combien de travaux Héraclès doit-il accomplir ?", "12", "7", "10", "15", "Le premier est de tuer le lion de Némée."],
+["Musique", "Qui a composé « Les Quatre Saisons » ?", "Antonio Vivaldi", "Jean-Sébastien Bach", "Joseph Haydn", "Georg Friedrich Haendel", "Ce sont quatre concertos pour violon publiés en 1725."],
+["Musique", "Qui a composé « La Flûte enchantée » ?", "Mozart", "Beethoven", "Verdi", "Rossini", "L'opéra est créé à Vienne en 1791, l'année de sa mort."],
+["Musique", "Qui a composé le « Boléro » créé en 1928 ?", "Maurice Ravel", "Claude Debussy", "Erik Satie", "Hector Berlioz", "Un même rythme de caisse claire tient toute l'œuvre."],
+["Musique", "Qui a composé l'opéra « Carmen » ?", "Georges Bizet", "Charles Gounod", "Jules Massenet", "Giuseppe Verdi", "Il est créé en 1875 d'après une nouvelle de Mérimée."],
+["Musique", "Combien de cordes a un violon ?", "4", "5", "6", "3", "Elles sont accordées en sol, ré, la, mi."],
+["Musique", "Quelle symphonie de Beethoven contient « L'Ode à la joie » ?", "La neuvième", "La cinquième", "La troisième", "La sixième", "Sa mélodie sert d'hymne européen."],
+["Cinéma", "Qui a réalisé « Les 400 Coups » ?", "François Truffaut", "Jean-Luc Godard", "Éric Rohmer", "Claude Chabrol", "Sorti en 1959, le film est un jalon de la Nouvelle Vague."],
+["Cinéma", "Qui a réalisé « Psychose » ?", "Alfred Hitchcock", "Stanley Kubrick", "Orson Welles", "Billy Wilder", "Le film de 1960 est célèbre pour sa scène de la douche."],
+["Cinéma", "Qui a réalisé « 2001, l'Odyssée de l'espace » ?", "Stanley Kubrick", "Ridley Scott", "Steven Spielberg", "George Lucas", "Le film sort en 1968, un an avant Apollo 11."],
+["Cinéma", "Quels frères organisent la projection publique payante de 1895 à Paris ?", "Les frères Lumière", "Les frères Montgolfier", "Les frères Goncourt", "Les frères Pathé", "Elle a lieu le 28 décembre 1895 au Grand Café."],
+["Cinéma", "Qui a réalisé « Les Sept Samouraïs » ?", "Akira Kurosawa", "Yasujirō Ozu", "Hayao Miyazaki", "Kenji Mizoguchi", "Le film de 1954 a inspiré « Les Sept Mercenaires »."],
+["Société", "Combien de membres permanents compte le Conseil de sécurité de l'ONU ?", "5", "7", "10", "15", "Chine, États-Unis, France, Royaume-Uni et Russie."],
+["Société", "Quel économiste a écrit « La Richesse des nations » ?", "Adam Smith", "Karl Marx", "John Maynard Keynes", "David Ricardo", "L'ouvrage paraît en 1776."],
+["Société", "Quel philosophe a écrit « Je pense, donc je suis » ?", "René Descartes", "Blaise Pascal", "Emmanuel Kant", "Baruch Spinoza", "La phrase figure dans le « Discours de la méthode » (1637)."],
+["Société", "Qui fut l'élève de Socrate et le maître d'Aristote ?", "Platon", "Épicure", "Diogène", "Héraclite", "Il a fondé l'Académie à Athènes."],
+["Société", "Quel philosophe a écrit « Ainsi parlait Zarathoustra » ?", "Friedrich Nietzsche", "Arthur Schopenhauer", "Hegel", "Martin Heidegger", "On y trouve la notion de surhomme."],
+["Société", "Où siège la Cour internationale de justice ?", "La Haye", "Genève", "Strasbourg", "New York", "C'est le principal organe judiciaire de l'ONU."],
+["Société", "Dans quelle ville siège la Cour européenne des droits de l'homme ?", "Strasbourg", "Luxembourg", "Bruxelles", "La Haye", "Elle dépend du Conseil de l'Europe, pas de l'Union européenne."],
+["Société", "Que signifie l'étymologie grecque du mot « démocratie » ?", "Le pouvoir du peuple", "Le pouvoir des meilleurs", "Le pouvoir d'un seul", "Le pouvoir des riches", "Dêmos (peuple) et kratos (pouvoir)."],
+["Techniques", "Qui a inventé l'imprimerie à caractères mobiles métalliques en Europe vers 1450 ?", "Gutenberg", "Léonard de Vinci", "Copernic", "Érasme", "Des caractères mobiles existaient déjà en Asie."],
+["Techniques", "Quel était le premier satellite artificiel de la Terre ?", "Spoutnik 1", "Explorer 1", "Astérix", "Vostok 1", "L'URSS le lance le 4 octobre 1957."],
+["Techniques", "Qui fut le premier être humain dans l'espace ?", "Youri Gagarine", "Neil Armstrong", "Alan Shepard", "Alexeï Leonov", "Il effectue une orbite le 12 avril 1961."],
+["Techniques", "Qui a proposé le World Wide Web au CERN en 1989 ?", "Tim Berners-Lee", "Bill Gates", "Vint Cerf", "Steve Jobs", "Vint Cerf a coconçu TCP/IP, la base d'Internet."],
+["Techniques", "Quel mathématicien a contribué à casser Enigma à Bletchley Park ?", "Alan Turing", "John von Neumann", "Claude Shannon", "Kurt Gödel", "Il a aussi posé les bases théoriques de l'informatique."],
+["Techniques", "Qui a écrit le programme pour la machine analytique de Babbage ?", "Ada Lovelace", "Grace Hopper", "Hedy Lamarr", "Sophie Germain", "Publié en 1843, il est souvent considéré comme le premier programme."],
+["Techniques", "Qui réussit la première traversée de la Manche en avion en 1909 ?", "Louis Blériot", "Roland Garros", "Clément Ader", "Jean Mermoz", "Roland Garros traverse la Méditerranée en 1913."],
+["Sport", "Où ont eu lieu les premiers Jeux olympiques modernes, en 1896 ?", "Athènes", "Paris", "Londres", "Rome", "Paris accueille l'édition suivante, en 1900."],
+["Sport", "En quelle année a lieu le premier Tour de France ?", "1903", "1919", "1896", "1924", "Maurice Garin remporte cette première édition."],
+["Sport", "Quelle est la distance officielle d'un marathon ?", "42,195 km", "40 km", "41,195 km", "43,5 km", "La distance vient des Jeux de Londres de 1908."],
+["Sport", "Quel pays a remporté la première Coupe du monde de football en 1930 ?", "L'Uruguay", "Le Brésil", "L'Argentine", "L'Italie", "L'Uruguay bat l'Argentine 4-2 à domicile."],
+["Sport", "Quel tournoi du Grand Chelem se joue sur gazon ?", "Wimbledon", "Roland-Garros", "L'US Open", "L'Open d'Australie", "Roland-Garros se joue sur terre battue, les deux autres sur dur."],
+["Langue", "De quelle langue vient le mot « algèbre » ?", "L'arabe", "Le grec", "Le latin", "Le persan", "Il vient d'al-jabr, dans le titre d'un traité d'al-Khwarizmi."],
+["Langue", "Quelle est la langue officielle du Brésil ?", "Le portugais", "L'espagnol", "Le français", "L'italien", "Le traité de Tordesillas (1494) a placé la région côté portugais."],
+["Langue", "Quelle langue européenne n'est pas indo-européenne ?", "Le hongrois", "Le roumain", "Le lituanien", "L'albanais", "Comme le finnois et l'estonien, c'est une langue ouralienne."]
+];
+
+// ===== LOGIQUE =====
+// err[question] = { left: réussites restantes, at: numéro de la dernière apparition }
+function neuf(){return {n:0,ok:0,ko:0,err:{},vues:[],cur:null,wait:0}}
+function choisir(st,bank,rnd=Math.random){
+  const dispo=bank.filter(b=>st.err[b[1]]&&st.n-st.err[b[1]].at>=ECART);
+  if(dispo.length&&rnd()<PART_REVISION){
+    return dispo.sort((a,b)=>st.err[a[1]].at-st.err[b[1]].at)[0][1];
+  }
+  let neuves=bank.filter(b=>!st.err[b[1]]&&!st.vues.includes(b[1]));
+  if(!neuves.length){ // tout a été vu : on recommence, sauf les 10 dernières
+    st.vues=st.vues.slice(-10);
+    neuves=bank.filter(b=>!st.err[b[1]]&&!st.vues.includes(b[1]));
+  }
+  if(!neuves.length)neuves=bank.filter(b=>b[1]!==st.vues.at(-1));
+  return neuves[Math.floor(rnd()*neuves.length)][1];
+}
+function noter(st,q,bon){
+  st.n++;
+  st.vues=st.vues.filter(x=>x!==q);st.vues.push(q);
+  if(bon){
+    st.ok++;
+    const e=st.err[q];
+    if(e){e.left--;e.at=st.n;if(e.left<=0)delete st.err[q]}
+  }else{st.ko++;st.err[q]={left:REUSSITES,at:st.n}}
+}
+
+// ===== INTERFACE =====
+if(typeof document!=="undefined"){
+const $=id=>document.getElementById(id),KEY="quiz-insta";
+let st=neuf(),timer;
+try{st=Object.assign(neuf(),JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const melange=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function afficher(){
+  clearInterval(timer);
+  let b=QUESTIONS.find(x=>x[1]===st.cur);
+  if(!b){st.cur=choisir(st,QUESTIONS);b=QUESTIONS.find(x=>x[1]===st.cur)}
+  save();
+  $("th").textContent=b[0];
+  $("rev").textContent=st.err[b[1]]?"Déjà ratée":"";
+  $("q").textContent=b[1];$("f").hidden=true;$("c").replaceChildren();
+  for(const r of melange(b.slice(2,6))){
+    const x=document.createElement("button");x.textContent=r;x.onclick=()=>repondre(b,r);$("c").append(x);
+  }
+  stats();
+  if(st.wait>Date.now()){ // page rechargée pendant l'attente
+    for(const x of $("c").children)x.disabled=true;
+    $("m").textContent="Encore un instant avant de répondre.";$("f").hidden=false;
+    attendre(afficher);
+  }
+}
+function stats(){
+  const e=Object.keys(st.err).length;
+  $("s").textContent=`${st.ok} bonne${st.ok>1?"s":""} réponse${st.ok>1?"s":""} sur ${st.n}. ${e} question${e>1?"s":""} à revoir.`;
+}
+function attendre(fin){
+  const go=$("go");go.disabled=true;
+  const t=()=>{const r=Math.ceil((st.wait-Date.now())/1000);
+    if(r>0){go.textContent=`Question suivante dans ${r} s`;return}
+    clearInterval(timer);
+    if(fin)return fin();
+    go.disabled=false;go.textContent="Question suivante"};
+  t();if(st.wait>Date.now())timer=setInterval(t,200);
+}
+function repondre(b,r){
+  const bon=r===b[2];
+  noter(st,b[1],bon);st.cur=null;st.wait=bon?0:Date.now()+ATTENTE*1000;save();stats();
+  for(const x of $("c").children){x.disabled=true;
+    if(x.textContent===b[2])x.className="ok";else if(x.textContent===r)x.className="ko"}
+  $("m").textContent=(bon?"Bonne réponse. ":`Raté, c'était : ${b[2]}. `)+b[6];
+  $("f").hidden=false;
+  const go=$("go");
+  if(bon){go.disabled=false;go.textContent="Ouvrir Instagram";
+    go.onclick=()=>{go.disabled=true;setTimeout(afficher,1500);location.href="shortcuts://run-shortcut?name="+encodeURIComponent(RACCOURCI)}
+  }else{go.onclick=afficher;attendre()}
+  go.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+afficher();
+}
+</script></body></html>
